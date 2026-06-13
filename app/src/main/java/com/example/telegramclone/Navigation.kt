@@ -9,14 +9,25 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.telegramclone.ui.main.MainScreen
 import com.example.telegramclone.ui.chat.ChatDetailScreen
 
+import com.example.telegramclone.ui.screens.LoginScreen
+
 @Composable
 fun MainNavigation() {
-    val backStack = rememberNavBackStack(Main)
+    val backStack = rememberNavBackStack(Login)
 
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
         entryProvider = entryProvider {
+            entry<Login> {
+                LoginScreen(
+                    onLoginSuccess = { 
+                        backStack.removeLastOrNull()
+                        backStack.add(Main)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             entry<Main> {
                 MainScreen(
                     onChatClick = { chatId -> backStack.add(ChatDetail(chatId)) },

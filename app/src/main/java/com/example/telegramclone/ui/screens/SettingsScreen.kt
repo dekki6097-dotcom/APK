@@ -11,6 +11,11 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,12 +26,51 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.telegramclone.data.ChatEngine
+import com.example.telegramclone.data.UserManager
 import com.example.telegramclone.theme.TgGray
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
+    val currentUser by UserManager.currentUser.collectAsState()
+    
+    var showEditDialog by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf("") }
+    var editBio by remember { mutableStateOf("") }
+
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Редактировать профиль") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Имя") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editBio,
+                        onValueChange = { editBio = it },
+                        label = { Text("О себе") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    UserManager.updateProfile(editName, editBio)
+                    showEditDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text("Отмена") }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 32.dp)
@@ -56,7 +100,7 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "ДД",
+                            text = currentUser?.name?.take(1) ?: "?",
                             color = Color.White,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
@@ -64,13 +108,13 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Джон Доу",
+                        text = currentUser?.name ?: "Без имени",
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "@johndoe",
+                        text = currentUser?.email ?: "Нет email",
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 14.sp
                     )
@@ -88,9 +132,24 @@ fun SettingsScreen(
                     fontSize = 14.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                AccountDetailRow(title = "+7 (999) 123-45-67", subtitle = "Нажмите, чтобы изменить номер телефона")
-                AccountDetailRow(title = "@johndoe", subtitle = "Имя пользователя")
-                AccountDetailRow(title = "Пишу код на Jetpack Compose...", subtitle = "О себе")
+                AccountDetailRow(
+                    title = currentUser?.name ?: "Без имени", 
+                    subtitle = "Нажмите, чтобы изменить",
+                    onClick = {
+                        editName = currentUser?.name ?: ""
+                        editBio = currentUser?.bio ?: ""
+                        showEditDialog = true
+                    }
+                )
+                AccountDetailRow(
+                    title = if (currentUser?.bio.isNullOrBlank()) "Напишите немного о себе" else currentUser?.bio!!,
+                    subtitle = "О себе",
+                    onClick = {
+                        editName = currentUser?.name ?: ""
+                        editBio = currentUser?.bio ?: ""
+                        showEditDialog = true
+                    }
+                )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 8.dp)
         }
@@ -102,73 +161,21 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Default.Settings, title = "Конфиденциальность")
                 SettingsRow(icon = Icons.Default.Settings, title = "Данные и память")
                 SettingsRow(icon = Icons.Default.Settings, title = "Настройки чатов")
+                SettingsRow(icon = Icons.Default.Settings, title = "Выйти из аккаунта", onClick = {
+                    UserManager.logout()
+                })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 8.dp)
-        }
-
-        // Simulation Console Section (Premium Dev Feature)
-        item {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(
-                    text = "Консоль Симулятора",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Проверьте функционал уведомлений и входящих ответов в реальном времени:",
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = {
-                                ChatEngine.triggerSystemNotification(
-                                    "durov",
-                                    "Привет! Новое секретное сообщение отправлено из симулятора!"
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Симулировать сообщение от Дурова")
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Button(
-                            onClick = {
-                                ChatEngine.triggerSystemNotification(
-                                    "mom",
-                                    "Сынок, ты доехал? Позвони как будет минутка."
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = TgGray)
-                        ) {
-                            Text("Симулировать сообщение от Мамы")
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
 @Composable
-fun AccountDetailRow(title: String, subtitle: String) {
+fun AccountDetailRow(title: String, subtitle: String, onClick: () -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {}
+            .clickable(onClick = onClick)
             .padding(vertical = 10.dp)
     ) {
         Text(
@@ -186,11 +193,11 @@ fun AccountDetailRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun SettingsRow(icon: ImageVector, title: String) {
+fun SettingsRow(icon: ImageVector, title: String, onClick: () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {}
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

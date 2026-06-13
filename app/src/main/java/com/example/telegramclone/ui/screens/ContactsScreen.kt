@@ -84,10 +84,50 @@ fun ContactsScreen(
         ) {
             // Action buttons
             item {
+                var showCreateDialog by remember { mutableStateOf(false) }
+                var createChatType by remember { mutableStateOf(ChatType.GROUP) }
+                var newChatName by remember { mutableStateOf("") }
+
+                if (showCreateDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showCreateDialog = false },
+                        title = { Text("Создать ${if(createChatType == ChatType.GROUP) "группу" else if(createChatType == ChatType.CHANNEL) "канал" else "секретный чат"}") },
+                        text = {
+                            OutlinedTextField(
+                                value = newChatName,
+                                onValueChange = { newChatName = it },
+                                label = { Text("Название") },
+                                singleLine = true
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                if (newChatName.isNotBlank()) {
+                                    ChatEngine.createChat(newChatName, createChatType)
+                                    showCreateDialog = false
+                                    newChatName = ""
+                                }
+                            }) { Text("Создать") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showCreateDialog = false }) { Text("Отмена") }
+                        }
+                    )
+                }
+
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    ContactActionItem(text = "Создать группу", onClick = {})
-                    ContactActionItem(text = "Создать секретный чат", onClick = {})
-                    ContactActionItem(text = "Создать канал", onClick = {})
+                    ContactActionItem(text = "Создать группу", onClick = {
+                        createChatType = ChatType.GROUP
+                        showCreateDialog = true
+                    })
+                    ContactActionItem(text = "Создать секретный чат", onClick = {
+                        createChatType = ChatType.PERSONAL
+                        showCreateDialog = true
+                    })
+                    ContactActionItem(text = "Создать канал", onClick = {
+                        createChatType = ChatType.CHANNEL
+                        showCreateDialog = true
+                    })
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 1.dp)
             }

@@ -47,61 +47,23 @@ object ChatEngine {
     val chats: StateFlow<List<Chat>> = _chats.asStateFlow()
 
     init {
-        // Load initial mock data
-        val format = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val now = format.format(Date())
+        // Start empty. Users will create chats.
+        _chats.value = emptyList()
+    }
 
-        _chats.value = listOf(
-            Chat(
-                id = "durov",
-                name = "Павел Дуров",
-                type = ChatType.PERSONAL,
-                avatarColor = 0xFF24A1DE.toInt(), // Telegram Blue
-                isOnline = true,
-                messages = listOf(
-                    Message("m1", "durov", "Павел Дуров", "Привет! Как тебе дизайн мессенджера?", now, false)
-                )
-            ),
-            Chat(
-                id = "mom",
-                name = "Мама",
-                type = ChatType.PERSONAL,
-                avatarColor = 0xFFE57373.toInt(), // Light Red
-                isOnline = false,
-                messages = listOf(
-                    Message("m2", "mom", "Мама", "Сынок, ты покушал? Надень шапку, на улице прохладно.", now, false)
-                )
-            ),
-            Chat(
-                id = "dev_team",
-                name = "Antigravity Devs",
-                type = ChatType.GROUP,
-                avatarColor = 0xFF4CAF50.toInt(), // Green
-                messages = listOf(
-                    Message("m3", "bob", "Боб", "Ребята, Jetpack Compose просто пушка!", now, false),
-                    Message("m4", "alice", "Алиса", "Согласна, анимации работают очень плавно.", now, false)
-                )
-            ),
-            Chat(
-                id = "deepmind_channel",
-                name = "DeepMind News",
-                type = ChatType.CHANNEL,
-                avatarColor = 0xFF9C27B0.toInt(), // Purple
-                messages = listOf(
-                    Message("m5", "channel", "DeepMind", "Мы обучили новую модель Gemini 3.5. Она пишет полноценный код без ошибок!", now, false)
-                )
-            ),
-            Chat(
-                id = "support",
-                name = "Telegram Support",
-                type = ChatType.PERSONAL,
-                avatarColor = 0xFFFFB74D.toInt(), // Orange
-                isOnline = true,
-                messages = listOf(
-                    Message("m6", "support", "Telegram Support", "Здравствуйте! Чем я могу вам помочь?", now, false)
-                )
-            )
+    fun clearAllChats() {
+        _chats.value = emptyList()
+    }
+
+    fun createChat(name: String, type: ChatType) {
+        val newChat = Chat(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            type = type,
+            avatarColor = (0xFF000000..0xFFFFFFFF).random().toInt(), // Random color
+            isOnline = type == ChatType.PERSONAL
         )
+        _chats.value = _chats.value + newChat
     }
 
     fun sendMessage(chatId: String, text: String) {
