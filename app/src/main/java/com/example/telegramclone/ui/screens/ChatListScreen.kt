@@ -49,9 +49,9 @@ fun ChatListScreen(
 
         // Category filter
         val matchesTab = when (selectedTab) {
-            1 -> chat.type == ChatType.PERSONAL
-            2 -> chat.type == ChatType.GROUP
-            3 -> chat.type == ChatType.CHANNEL
+            1 -> chat.type == ChatType.PERSONAL.name
+            2 -> chat.type == ChatType.GROUP.name
+            3 -> chat.type == ChatType.CHANNEL.name
             else -> true
         }
 
@@ -177,7 +177,7 @@ fun ChatItem(
             }
 
             // Online Dot Status
-            if (chat.isOnline && chat.type == ChatType.PERSONAL) {
+            if (chat.isOnline && chat.type == ChatType.PERSONAL.name) {
                 Box(
                     modifier = Modifier
                         .size(14.dp)
@@ -239,7 +239,7 @@ fun ChatItem(
                     )
                 } else {
                     val lastMsgText = chat.lastMessage?.let {
-                        if (chat.type == ChatType.GROUP) "${it.senderName}: ${it.text}" else it.text
+                        if (chat.type == ChatType.GROUP.name) "${it.senderName}: ${it.text}" else it.text
                     } ?: ""
                     Text(
                         text = lastMsgText,

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.example.telegramclone.data.ChatEngine
 import com.example.telegramclone.data.ChatType
 import com.example.telegramclone.data.Message
+import com.example.telegramclone.data.UserManager
 import com.example.telegramclone.theme.*
 import kotlinx.coroutines.launch
 
@@ -81,7 +82,7 @@ fun ChatDetailScreen(
                             Text(
                                 text = if (chat.isTyping) {
                                     "печатает..."
-                                } else if (chat.type == ChatType.PERSONAL) {
+                                } else if (chat.type == ChatType.PERSONAL.name) {
                                     if (chat.isOnline) "в сети" else "был(а) недавно"
                                 } else {
                                     "участники"
@@ -105,57 +106,85 @@ fun ChatDetailScreen(
             )
         },
         bottomBar = {
-            // Message Input bar
-            Surface(
-                tonalElevation = 8.dp,
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.navigationBarsPadding()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = { Text("Сообщение", color = TgGray) },
-                        singleLine = false,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(24.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
+            val currentUserId = UserManager.currentUser.collectAsState().value?.id ?: ""
+            // We treat personal chats as implicitly joined for the sender/receiver
+            val isMember = chat.members.containsKey(currentUserId) || chat.type == ChatType.PERSONAL.name
 
-                    // Animate Send Button visibility
-                    AnimatedVisibility(
-                        visible = inputText.isNotBlank(),
-                        enter = scaleIn() + fadeIn(),
-                        exit = scaleOut() + fadeOut()
+            if (!isMember) {
+                Surface(
+                    tonalElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.navigationBarsPadding()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        FloatingActionButton(
-                            onClick = {
-                                if (inputText.isNotBlank()) {
-                                    ChatEngine.sendMessage(chatId, inputText)
-                                    inputText = ""
-                                }
-                            },
-                            shape = CircleShape,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White,
-                            modifier = Modifier.size(48.dp)
+                        Button(
+                            onClick = { ChatEngine.joinChat(chatId) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Icon(Icons.Default.Send, contentDescription = "Отправить")
+                            Text("Вступить", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            } else {
+                // Message Input bar
+                Surface(
+                    tonalElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.navigationBarsPadding()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            placeholder = { Text("Сообщение", color = TgGray) },
+                            singleLine = false,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.background,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+
+                        // Animate Send Button visibility
+                        AnimatedVisibility(
+                            visible = inputText.isNotBlank(),
+                            enter = scaleIn() + fadeIn(),
+                            exit = scaleOut() + fadeOut()
+                        ) {
+                            FloatingActionButton(
+                                onClick = {
+                                    if (inputText.isNotBlank()) {
+                                        ChatEngine.sendMessage(chatId, inputText)
+                                        inputText = ""
+                                    }
+                                },
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = Color.White,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = "Отправить")
+                            }
                         }
                     }
                 }

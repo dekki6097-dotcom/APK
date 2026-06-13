@@ -40,13 +40,13 @@ fun ContactsScreen(
     val chats by ChatEngine.chats.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
 
-    // Map existing personal chats to contacts list
-    val contacts = chats.filter { it.type == ChatType.PERSONAL }.map {
+    // Display all non-personal chats (groups and channels) in the search/contacts list
+    val contacts = chats.filter { it.type != ChatType.PERSONAL.name }.map {
         Contact(id = it.id, name = it.name, isOnline = it.isOnline, avatarColor = it.avatarColor)
     }
 
     val filteredContacts = contacts.filter {
-        it.name.contains(searchQuery, ignoreCase = true)
+        if (searchQuery.isBlank()) true else it.name.contains(searchQuery, ignoreCase = true)
     }.sortedBy { it.name }
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

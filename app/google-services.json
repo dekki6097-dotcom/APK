@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "197899315754",
+    "project_id": "achat-7ed63",
+    "storage_bucket": "achat-7ed63.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:197899315754:android:4fb0991c97771768627153",
+        "android_client_info": {
+          "package_name": "com.example.telegramclone"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWLNeCc8dif28CpIHuuQRO50YFZUcotk8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

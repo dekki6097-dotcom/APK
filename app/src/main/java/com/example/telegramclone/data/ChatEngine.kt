@@ -1,12 +1,14 @@
 package com.example.telegramclone.data
 
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,25 +19,32 @@ enum class ChatType {
 }
 
 data class Message(
-    val id: String = UUID.randomUUID().toString(),
-    val senderId: String,
-    val senderName: String,
-    val text: String,
-    val timestamp: String,
-    val isSentByMe: Boolean,
+    val id: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val text: String = "",
+    val timestamp: String = "",
+    val isSentByMe: Boolean = false, // We'll compute this on the client
     val isRead: Boolean = true
-)
+) {
+    // No-arg constructor required for Firebase
+    constructor() : this("", "", "", "", "", false, true)
+}
 
 data class Chat(
-    val id: String,
-    val name: String,
-    val type: ChatType,
-    val avatarColor: Int, // Hex color for avatar background
+    val id: String = "",
+    val name: String = "",
+    val type: String = ChatType.GROUP.name, // Stored as string in Firebase
+    val avatarColor: Int = 0,
     val isOnline: Boolean = false,
     val isTyping: Boolean = false,
     val unreadCount: Int = 0,
+    val members: Map<String, Boolean> = emptyMap(),
     val messages: List<Message> = emptyList()
 ) {
+    // No-arg constructor required for Firebase
+    constructor() : this("", "", ChatType.GROUP.name, 0, false, false, 0, emptyMap(), emptyList())
+
     val lastMessage: Message?
         get() = messages.lastOrNull()
 }
@@ -46,138 +55,107 @@ object ChatEngine {
     private val _chats = MutableStateFlow<List<Chat>>(emptyList())
     val chats: StateFlow<List<Chat>> = _chats.asStateFlow()
 
+    private val database = FirebaseDatabase.getInstance().reference
+
     init {
-        // Start empty. Users will create chats.
-        _chats.value = emptyList()
+        // Listen to all chats globally
+        database.child("chats").addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val updatedChats = mutableListOf<Chat>()
+                for (chatSnapshot in snapshot.children) {
+                    val chat = chatSnapshot.getValue(Chat::class.java)
+                    if (chat != null) {
+                        // Load messages for this chat
+                        database.child("messages").child(chat.id).addValueEventListener(object : ValueEventListener {
+                            override fun onDataChange(msgSnapshot: DataSnapshot) {
+                                val msgs = mutableListOf<Message>()
+                                for (m in msgSnapshot.children) {
+                                    val msg = m.getValue(Message::class.java)
+                                    if (msg != null) {
+                                        val isMe = msg.senderId == UserManager.currentUser.value?.id
+                                        msgs.add(msg.copy(isSentByMe = isMe))
+                                    }
+                                }
+                                updateChatMessages(chat.id, chat, msgs)
+                            }
+                            override fun onCancelled(error: DatabaseError) {}
+                        })
+                        updatedChats.add(chat)
+                    }
+                }
+                
+                // Merge new chats with existing messages if available
+                val currentList = _chats.value.associateBy { it.id }.toMutableMap()
+                updatedChats.forEach { newChat ->
+                    val existing = currentList[newChat.id]
+                    if (existing != null) {
+                        currentList[newChat.id] = newChat.copy(messages = existing.messages)
+                    } else {
+                        currentList[newChat.id] = newChat
+                    }
+                }
+                _chats.value = currentList.values.toList()
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                // Failed to read value
+            }
+        })
+    }
+
+    private fun updateChatMessages(chatId: String, baseChat: Chat, newMessages: List<Message>) {
+        val currentList = _chats.value.toMutableList()
+        val index = currentList.indexOfFirst { it.id == chatId }
+        if (index != -1) {
+            currentList[index] = currentList[index].copy(messages = newMessages)
+        } else {
+            currentList.add(baseChat.copy(messages = newMessages))
+        }
+        _chats.value = currentList
     }
 
     fun clearAllChats() {
+        // We don't delete from Firebase here, just clear local state on logout
         _chats.value = emptyList()
     }
 
     fun createChat(name: String, type: ChatType) {
+        val user = UserManager.currentUser.value ?: return
+        val membersMap = mapOf(user.id to true)
+        
         val newChat = Chat(
             id = UUID.randomUUID().toString(),
             name = name,
-            type = type,
-            avatarColor = (0xFF000000..0xFFFFFFFF).random().toInt(), // Random color
-            isOnline = type == ChatType.PERSONAL
+            type = type.name,
+            avatarColor = (0xFF000000..0xFFFFFFFF).random().toInt(),
+            isOnline = type == ChatType.PERSONAL,
+            members = membersMap
         )
-        _chats.value = _chats.value + newChat
+        database.child("chats").child(newChat.id).setValue(newChat)
+    }
+
+    fun joinChat(chatId: String) {
+        val user = UserManager.currentUser.value ?: return
+        database.child("chats").child(chatId).child("members").child(user.id).setValue(true)
     }
 
     fun sendMessage(chatId: String, text: String) {
         if (text.isBlank()) return
+        val user = UserManager.currentUser.value ?: return
 
         val format = SimpleDateFormat("HH:mm", Locale.getDefault())
         val timeStr = format.format(Date())
+        
+        val msgId = UUID.randomUUID().toString()
         val newMessage = Message(
-            senderId = "me",
-            senderName = "Вы",
+            id = msgId,
+            senderId = user.id,
+            senderName = user.name,
             text = text,
             timestamp = timeStr,
             isSentByMe = true
         )
 
-        updateChat(chatId) { chat ->
-            chat.copy(messages = chat.messages + newMessage)
-        }
-
-        // Trigger simulation reply
-        simulateReply(chatId, text)
-    }
-
-    private fun updateChat(chatId: String, transform: (Chat) -> Chat) {
-        _chats.value = _chats.value.map { chat ->
-            if (chat.id == chatId) transform(chat) else chat
-        }
-    }
-
-    private fun simulateReply(chatId: String, userMessage: String) {
-        scope.launch {
-            delay(1000)
-            // Show typing...
-            updateChat(chatId) { chat ->
-                chat.copy(isTyping = true)
-            }
-
-            // Typing duration
-            delay(1500)
-
-            val format = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val timeStr = format.format(Date())
-
-            val replyText = getMockReply(chatId, userMessage)
-            val replyMessage = Message(
-                senderId = chatId,
-                senderName = _chats.value.firstOrNull { it.id == chatId }?.name ?: "Собеседник",
-                text = replyText,
-                timestamp = timeStr,
-                isSentByMe = false
-            )
-
-            updateChat(chatId) { chat ->
-                chat.copy(
-                    isTyping = false,
-                    messages = chat.messages + replyMessage,
-                    isOnline = if (chat.type == ChatType.PERSONAL) true else chat.isOnline
-                )
-            }
-        }
-    }
-
-    private fun getMockReply(chatId: String, userMessage: String): String {
-        return when (chatId) {
-            "durov" -> {
-                val replies = listOf(
-                    "Интересная мысль. Помните, что конфиденциальность — это не привилегия, это фундаментальное право.",
-                    "Мы в Telegram верим в абсолютную свободу слова. Никакой цензуры.",
-                    "Я как раз сегодня тренировался на льду и медитировал. А как проходит твой день?",
-                    "TON растет, свобода торжествует! Спасибо, что пользуешься моим приложением.",
-                    "Отличный отзыв! Мы постоянно улучшаем приложение."
-                )
-                replies.random()
-            }
-            "mom" -> {
-                val replies = listOf(
-                    "Хорошо, дорогой! Не задерживайся допоздна.",
-                    "Я приготовила твои любимые пирожки. Когда приедешь в гости?",
-                    "Обязательно поешь горячего! Обнимаю.",
-                    "Умница моя! Горжусь тобой.",
-                    "Береги себя, сынок!"
-                )
-                replies.random()
-            }
-            "dev_team" -> {
-                val names = listOf("Боб", "Алиса", "Джон")
-                val replies = listOf(
-                    "Давайте смержим этот PR, тесты вроде прошли.",
-                    "У кого-то падает билд на релизной сборке?",
-                    "Ребята, я пошел пить кофе. Буду через 10 минут.",
-                    "Нам нужно переписать UI на Compose-анимациях, так будет выглядеть еще круче!",
-                    "Отличная работа!"
-                )
-                "${names.random()}: ${replies.random()}"
-            }
-            "support" -> {
-                "Ваш запрос передан техническим специалистам. Мы свяжемся с вами в ближайшее время."
-            }
-            else -> "Спасибо за сообщение!"
-        }
-    }
-
-    fun triggerSystemNotification(chatId: String, text: String) {
-        val format = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val timeStr = format.format(Date())
-        val message = Message(
-            senderId = chatId,
-            senderName = _chats.value.firstOrNull { it.id == chatId }?.name ?: "Система",
-            text = text,
-            timestamp = timeStr,
-            isSentByMe = false
-        )
-        updateChat(chatId) { chat ->
-            chat.copy(messages = chat.messages + message, unreadCount = chat.unreadCount + 1)
-        }
+        database.child("messages").child(chatId).child(msgId).setValue(newMessage)
     }
 }
